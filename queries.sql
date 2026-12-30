@@ -10,7 +10,7 @@ WHERE status = 'Scheduled' AND departure_time >= '2026-12-29'
 ORDER BY departure_time;
 
 -- B2. Which vessels are unavailable for service?
-SELECT vessel_ame AS vessel_name, registration_no, passenger_capacity, status
+SELECT vessel_name, registration_no, passenger_capacity, status
 FROM Vessel
 WHERE status <> 'Active';
 
@@ -42,12 +42,17 @@ GROUP BY rt.route_id
 ORDER BY net_revenue DESC;
 
 -- J2. How full is each sailing that was not cancelled?
-SELECT t.trip_id, t.departure_time, v.vessel_ame AS vessel_name,
-       COUNT(r.reservation_id) AS seats_booked, v.passenger_capacity,
-       ROUND(100.0 * COUNT(r.reservation_id) / v.passenger_capacity, 1) AS load_pct
+SELECT t.trip_id, t.departure_time,
+       v.vessel_name AS vessel_name,
+       COUNT(r.reservation_id) AS seats_booked,
+       v.passenger_capacity,
+       ROUND(100.0 * COUNT(r.reservation_id) /
+             v.passenger_capacity, 1) AS load_pct
 FROM Trip t
 JOIN Vessel v ON v.vessel_id = t.vessel_id
-LEFT JOIN Reservation r ON r.trip_id = t.trip_id AND r.status <> 'Cancelled'
+LEFT JOIN Reservation r
+    ON r.trip_id = t.trip_id
+   AND r.status <> 'Cancelled'
 WHERE t.status <> 'Cancelled'
 GROUP BY t.trip_id
 ORDER BY load_pct DESC;
@@ -104,15 +109,40 @@ WHERE k.spend_rank <= 3
 ORDER BY k.fare_category, k.spend_rank;
 
 -- A3. Which confirmed bookings for upcoming sailings are still not fully paid? (correlated subquery)
-SELECT r.ticket_no, ps.first_name || ' ' || ps.last_name AS passenger, ps.phone,
-       t.departure_time, r.fare_amount,
-       r.fare_amount - COALESCE((SELECT SUM(p.amount) FROM Payment p
-                                 WHERE p.reservation_id = r.reservation_id
-                                   AND p.payment_type = 'Payment'), 0) AS balance_due
+SELECT r.ticket_no,
+       ps.first_name || ' ' || ps.last_name AS passenger,
+       ps.phone,
+       t.departure_time,
+       r.fare_amount,
+       r.fare_amount - COALESCE(
+           (
+               SELECT SUM(
+                   CASE p.payment_type
+                       WHEN 'Payment' THEN p.amount
+                       WHEN 'Refund' THEN -p.amount
+                   END
+               )
+               FROM Payment p
+               WHERE p.reservation_id = r.reservation_id
+           ), 0
+       ) AS balance_due
 FROM Reservation r
 JOIN Trip t ON t.trip_id = r.trip_id
 JOIN Passenger ps ON ps.passenger_id = r.passenger_id
-WHERE r.status = 'Confirmed' AND t.status = 'Scheduled' AND balance_due > 0
+WHERE r.status = 'Confirmed'
+  AND t.status = 'Scheduled'
+  AND r.fare_amount - COALESCE(
+      (
+          SELECT SUM(
+              CASE p.payment_type
+                  WHEN 'Payment' THEN p.amount
+                  WHEN 'Refund' THEN -p.amount
+              END
+          )
+          FROM Payment p
+          WHERE p.reservation_id = r.reservation_id
+      ), 0
+  ) > 0
 ORDER BY t.departure_time;
 
 -- A4. Which routes lose more bookings than average to cancellations and no-shows? (CTE + subquery)

@@ -1,13 +1,3 @@
-"""SQLite prototype for the Inter-Island Ferry Reservation system.
-
-Expected layout:
-    project/
-        Inter-Island-Ferry-Reservation.db
-        ferry_sqlite_app.py
-
-Uses Python's built-in sqlite3 module; no third-party packages required.
-"""
-
 import logging
 import sqlite3
 from contextlib import contextmanager
